@@ -18,8 +18,27 @@ TODO: create a unique id to attach to report runs and output all the input param
 
 ### Actions
 
-## 23-11-26
+## 02-12-26
+**Audit**: CKD checks (previous data vs current)
 
+- **Scripts**: `scripts/extract_ckd_demog.py`
+- **Audit data**: `K:\Internal work\Portal\UKRDC\CKD/Checks 2026 11 26.xls"`
+- **Periods**: 2024 Q3 - 2026 Q2
+- **Centres**: EssexMs
+- **Server**: ukrdc_live
+
+### Findings
+- Comparison of aggregate numbers between runs shows numbers are more in line with what we would expect after Phil did a fix for calculators re GFR.
+- For the 'Other' clinical group, numbers in recent quarters look sensible but still quite different in earlier quarters. 
+- Some centres (BHLY and RAJ) are not outputing the full range of ckd code and defaulting to fallback 900 code
+
+### Actions
+WM to:
+- Run aggregated checks for BILLY units. 
+PM to:
+- Check possible reasons for discrepancies for 'Other' group.
+
+## 23-11-26
 **Audit**: CKD checks (previous data vs current)
 
 - **Scripts**: `scripts/extract_ckd_demog.py`
@@ -39,7 +58,6 @@ PM to:
 - Check possible reasons for discrepancies in the calculators.
 
 ## 19-11-26
-
 **Audit**: `krt_prevalent` vs annual report 2024
 
 - **Scripts**: `scripts/extract_krt_demog.py`
