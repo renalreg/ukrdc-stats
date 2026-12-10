@@ -32,8 +32,8 @@ REASONS_OUTPUT_PATH = Path(".do_not_commit/prevalence_mismatch_reasons.csv")
 LLAMA_API = "http://127.0.0.1:9931/v1/chat/completions"
 SERVER = "ukrdc_live"
 PREVALENCE_POINT = "2024-12-31"
-DEBUG = True
-DEBUG_ROWS_PER_CATEGORY = 5
+DEBUG = False
+DEBUG_ROWS_PER_CATEGORY = 1
 
 config = dotenv_values(".env")
 KEYPATH = config.get("UKRDC_STATS_KEYPATH")
@@ -186,10 +186,25 @@ mismatches = pd.read_csv(MISMATCH_INPUT_PATH, dtype=str).fillna("no record")
 if DEBUG:
     mismatches = mismatches.groupby("match_category").head(DEBUG_ROWS_PER_CATEGORY)
 cache: dict[str, dict[str, Any]] = {}
-reasons: list[dict[str, Any]] = []
+
+# Rows already explained in a previous run are skipped so the script can resume
+KEY_COLUMNS = ("ukrdcid", "match_category", "centre_code", "centre", "dialtplt", "trt")
+
+
+def row_key(row: pd.Series) -> str:
+    """Identify a mismatch row so completed rows can be skipped on resume."""
+    return "|".join(str(row[column]) for column in KEY_COLUMNS)
+
+
+done: set[str] = set()
+if REASONS_OUTPUT_PATH.exists():
+    previous = pd.read_csv(REASONS_OUTPUT_PATH, dtype=str).fillna("no record")
+    done = {row_key(row) for _, row in previous.iterrows()}
 
 with get_sessionmaker(SERVER, keypath=KEYPATH, caching=False)() as session:
-    for _, row in mismatches.iterrows():
+    todo = [row for _, row in mismatches.iterrows() if row_key(row) not in done]
+    for step, row in enumerate(todo, start=1):
+        print(f"row {step} of {len(todo)}: {row['ukrdcid']} ({row['match_category']})")
         history = query_patient(row["ukrdcid"], session)
         timeline = history[
             [
@@ -235,7 +250,7 @@ with get_sessionmaker(SERVER, keypath=KEYPATH, caching=False)() as session:
             request = urllib.request.Request(
                 LLAMA_API, data=payload, headers={"Content-Type": "application/json"}
             )
-            with urllib.request.urlopen(request, timeout=300) as response:
+            with urllib.request.urlopen(request) as response:
                 reply = json.load(response)["choices"][0]["message"]["content"]
             # Keep the raw text if the model does not return valid JSON
             try:
@@ -246,9 +261,15 @@ with get_sessionmaker(SERVER, keypath=KEYPATH, caching=False)() as session:
                     "confidence": None,
                     "criticality": None,
                 }
-        reasons.append(cache[prompt])
+        # Write each row as it completes so an interrupted run loses nothing
+        result = pd.DataFrame([{**row.to_dict(), **cache[prompt]}])
+        result.to_csv(
+            REASONS_OUTPUT_PATH,
+            mode="a",
+            header=not REASONS_OUTPUT_PATH.exists()
+            or REASONS_OUTPUT_PATH.stat().st_size == 0,
+            index=False,
+        )
+        done.add(row_key(row))
 
-pd.concat([mismatches, pd.DataFrame(reasons)], axis=1).to_csv(
-    REASONS_OUTPUT_PATH, index=False
-)
-print(f"Explained {len(mismatches)} mismatches with {len(cache)} model queries")
+print(f"{len(done)} mismatches explained in total, {len(cache)} model queries this run")

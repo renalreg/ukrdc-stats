@@ -92,11 +92,15 @@ def get_sessionmaker(
     return sessionmaker(bind=engine)
 
 
-def get_archive_sessionmaker(session: Session) -> sessionmaker[Session]:
+def get_archive_sessionmaker(
+    session: Session, caching: bool = False
+) -> sessionmaker[Session]:
     """Generate an xml archive sessionmaker on the same cluster as a session.
 
     Args:
         session (Session): session for ukrdc database
+        caching (bool): Wrap the sessionmaker with the dogpile query cache.
+            Defaults to False.
 
     Returns:
         sessionmaker[Session]: sessionmaker for the ukrdc xml archive database
@@ -115,5 +119,8 @@ def get_archive_sessionmaker(session: Session) -> sessionmaker[Session]:
         database="removed_xml_archive",
     )
     engine = create_engine(new_url)
+
+    if caching:
+        return cachedsessionmaker(bind=engine)
 
     return sessionmaker(bind=engine)

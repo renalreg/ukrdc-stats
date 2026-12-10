@@ -141,6 +141,7 @@ cache/
 /tests/test_statistical_accuracy/data
 /static
 /templates
+/audit/akc_decision
 
 # Some stuff here not appropriate for public repo
 demo/exploratory
