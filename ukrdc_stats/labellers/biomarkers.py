@@ -64,7 +64,8 @@ def egfr(
         to_time=prevalence_point,
         mode=row_mode or "max",
     )
-    egfr_data = pd.concat([lab_egfr_data, creatinine_data], ignore_index=True)
+    frames = [df for df in (lab_egfr_data, creatinine_data) if not df.empty]
+    egfr_data = pd.concat(frames, ignore_index=True) if frames else lab_egfr_data
 
     # Clean data
     egfr_data["resultvalue"] = pd.to_numeric(

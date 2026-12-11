@@ -20,7 +20,7 @@ KEYPATH = config.get("UKRDC_STATS_KEYPATH")
 
 YEAR_START: int = 2024
 QUARTER_START: int = 1
-NO_OF_QUARTERS: int = 1
+NO_OF_QUARTERS: int = 8
 OUTPUT_DIR: Path = Path(".do_not_commit")
 SERVER: str = "ukrdc_live"
 OUTPUT_FILE: Path = Path(f"ckd_demog_{SERVER}_{YEAR_START}.csv")
@@ -40,21 +40,22 @@ CENTRES = [
     # "RBD01",  # Dorset
     # "RLZ01",  # Shrewsbury
     # "RP5",  # Doncaster
-    # "99RQR13",
-    # "RAE05",
-    # "RCB55",
-    # "RF201",
-    # "RQR13",
+    "99RQR13",
+    "RAE05",
+    "RCB55",
+    "RF201",
+    "RQR13",
 ]
 
 
 def main():
-    with get_sessionmaker(SERVER, keypath=KEYPATH, caching=False)() as session:
+    with get_sessionmaker(SERVER, keypath=KEYPATH, caching=True)() as session:
         quarterly_reports = []
         for quarter in range(QUARTER_START - 1, QUARTER_START + NO_OF_QUARTERS - 1):
             # Calculate the start and end times to calculate for
             current_quarter = (quarter % 4) + 1
             current_year = YEAR_START + quarter // 4
+            print(f"calculating {current_quarter}")
             if current_quarter < 4:
                 quarter_end = dt.datetime(
                     current_year, current_quarter * 3 + 1, 1
@@ -64,6 +65,7 @@ def main():
 
             ckd_prevalent_reports = []
             for centre in CENTRES:
+                print(f"calculating {centre}")
                 # Extract prevalent and label
                 try:
                     ckd_prevalent_report = ckd_prevalent(
