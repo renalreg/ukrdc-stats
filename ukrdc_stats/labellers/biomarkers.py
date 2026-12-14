@@ -90,15 +90,20 @@ def egfr(
     null_egfr_mask = egfr_data["egfr"].isna()
 
     if null_egfr_mask.any():
-        egfr_data.loc[null_egfr_mask, "egfr"] = egfr_data[null_egfr_mask].apply(
-            lambda row: calculate_egfr(
-                scr=row["resultvalue"],
-                scr_unit=row["resultvalueunits"],
-                scr_date=row["observationtime"],
-                dob=row["birthtime"],
-                sex=row["sex"],
+        # to_numeric turns the None results into NaN so the float column
+        # keeps its dtype
+        egfr_data.loc[null_egfr_mask, "egfr"] = pd.to_numeric(
+            egfr_data[null_egfr_mask].apply(
+                lambda row: calculate_egfr(
+                    scr=row["resultvalue"],
+                    scr_unit=row["resultvalueunits"],
+                    scr_date=row["observationtime"],
+                    dob=row["birthtime"],
+                    sex=row["sex"],
+                ),
+                axis=1,
             ),
-            axis=1,
+            errors="coerce",
         )
 
     # Drop rows where we couldn't get an eGFR (either lab or calculated)

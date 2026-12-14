@@ -6,6 +6,7 @@ generation of cohorts from the ukrdc database.
 
 import datetime as dt
 
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
 from pandera.typing import DataFrame
@@ -40,30 +41,23 @@ def ckd_incident(
     """Placeholder for an incident CKD cohort; not yet implemented."""
 
 
-@pa.check_output(ckd_prevalent_schema)
-def ckd_prevalent(
+def _filter_egfr(
     session: Session,
-    centre: str,
+    ukrdc_base_data: pd.DataFrame,
     prevalence_point: dt.datetime,
-    egfr_mode: str = "last",
-) -> DataFrame[ckd_prevalent_schema]:
-    """Get the prevalent CKD cohort for a given facility and prevalence point.
-
-    Note: Should this be more by centre?
+    egfr_mode: str,
+) -> pd.DataFrame:
+    """Label each patient's eGFR and keep those at or below 15.
 
     Args:
         session (Session): UKRDC session
-        centre (str): Renal centre code
+        ukrdc_base_data (pd.DataFrame): Base CKD cohort with result columns
         prevalence_point (dt.datetime): Prevalence point
-        egfr_mode (str, optional): "min" uses the lowest eGFR on record,
-            "last" uses the most recent. Defaults to "min".
+        egfr_mode (str): "min" or "last", see ckd_prevalent.
+
+    Returns:
+        pd.DataFrame: Cohort filtered on egfr_min.
     """
-    # Get base data
-    ukrdc_base_data = query_ckd(session, centre, prevalence_point)
-
-    # Label patients
-    ukrdc_base_data = age(ukrdc_base_data, prevalence_point)
-
     # Clean lab eGFR and max creatinine values returned as SQL subqueries
     for col in ("lab_egfr_min", "max_creatinine"):
         ukrdc_base_data[col] = pd.to_numeric(
@@ -107,6 +101,47 @@ def ckd_prevalent(
     cohort = ukrdc_base_data[
         (ukrdc_base_data.egfr_min <= 15) & ~ukrdc_base_data.egfr_min.isna()
     ].copy()
+
+    # Truncate explicitly as the nullable Int64 schema won't coerce decimals
+    cohort["egfr_min"] = np.trunc(cohort["egfr_min"].astype(float)).astype("Int64")
+    return cohort
+
+
+@pa.check_output(ckd_prevalent_schema)
+def ckd_prevalent(
+    session: Session,
+    centre: str,
+    prevalence_point: dt.datetime,
+    egfr_mode: str = "last",
+) -> DataFrame[ckd_prevalent_schema]:
+    """Get the prevalent CKD cohort for a given facility and prevalence point.
+
+    Note: Should this be more by centre?
+
+    Args:
+        session (Session): UKRDC session
+        centre (str): Renal centre code
+        prevalence_point (dt.datetime): Prevalence point
+        egfr_mode (str, optional): "min" uses the lowest eGFR on record,
+            "last" uses the most recent, "no_filter" skips eGFR entirely
+            (no result items are queried and egfr_min is null).
+            Defaults to "last".
+    """
+    filter_egfr = egfr_mode != "no_filter"
+
+    # Get base data
+    ukrdc_base_data = query_ckd(
+        session, centre, prevalence_point, include_results=filter_egfr
+    )
+
+    # Label patients
+    ukrdc_base_data = age(ukrdc_base_data, prevalence_point)
+
+    if filter_egfr:
+        cohort = _filter_egfr(session, ukrdc_base_data, prevalence_point, egfr_mode)
+    else:
+        cohort = ukrdc_base_data.copy()
+        cohort["egfr_min"] = pd.Series(pd.NA, index=cohort.index, dtype="Int64")
 
     # label clinic types
     cohort.loc[:, "clinictype"] = cohort["admitreasoncode"].replace(

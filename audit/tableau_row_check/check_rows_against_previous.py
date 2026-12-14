@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ukrdc_stats.cohorts.base import ckd_prevalent, krt_incident, krt_prevalent
 from ukrdc_stats.exceptions import EmptyCohortError
-from ukrdc_stats.labellers.clinical import pre_start_careplanning
 from ukrdc_stats.labellers.demographics import ethnicity, relative_age, sex
 from ukrdc_stats.labellers.geography import adult_paed, imd
 from ukrdc_stats.utils.data import aggregate_data
@@ -23,10 +22,6 @@ from ukrdc_stats.utils.database import get_sessionmaker
 CKD_DATA_PATH = Path(
     r"K:\Internal work\Portal\UKRDC\CKD\Sep 2026 release\ckd_demog_ukrdc_live_2024.csv"
 )
-#KRT_DATA_PATH = Path(
-#    r"K:\Internal work\Portal\UKRDC\KRT care planSning\Sep 2026 release\krt_care_planning_ukrdc_live_2024.csv"  # noqa: E501
-#)
-
 KRT_DATA_PATH = Path(
     r"K:\Internal work\Portal\UKRDC\KRT demog\Sep 2026 release\krt_demog_ukrdc_live_2024.csv"  # noqa: E501
 )
@@ -36,6 +31,9 @@ config = dotenv_values(".env")
 KEYPATH = config.get("UKRDC_STATS_KEYPATH")
 SERVER = "ukrdc_live"
 DEBUG = False
+# variables of the previous extract this script reproduces; anything else
+# (vascular access, HD sessions, imddecile) is left out of the comparison
+INCLUDED_VARIABLES = ["KRT type", "Age", "Clinic Type", "Ethnicity", "Sex"]
 
 
 def _session(server: str) -> sessionmaker[Session]:
@@ -74,10 +72,12 @@ def load_input(file_path: Path) -> LoadedExtract:
         # tiny slice for a fast end-to-end debug run
         data = data[
             (data["variable2"] == "Sex")
-            & (data["centre_code"] == "RCSLB")
+            & (data["centre_code"] == "RFPFG")
             & (data["year"] == 2025)
             & (data["quarter"] == 2)
         ]
+    else:
+        data = data[data["variable2"].isin(INCLUDED_VARIABLES)]
 
     # unique [year, quarter] pairs as integers, e.g. (2024, 3)
     quarters = sorted(
@@ -142,6 +142,16 @@ def _quarter_dates(year: int, quarter: int) -> tuple[dt.datetime, dt.datetime]:
     return quarter_start, quarter_end
 
 
+def _concat_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate frames, leaving out empty frames and all-NA columns.
+
+    Excluding them first keeps the result dtypes explicit and avoids pandas'
+    FutureWarning about empty or all-NA concat entries.
+    """
+    usable = [frame.dropna(axis=1, how="all") for frame in frames if not frame.empty]
+    return pd.concat(usable, ignore_index=True) if usable else pd.DataFrame()
+
+
 def extract_equivalent_ckd(
     centres: list[str], quarters: list[tuple[int, int]]
 ) -> pd.DataFrame:
@@ -151,18 +161,16 @@ def extract_equivalent_ckd(
     ckd_label_and_aggregate. Mirrors
     scripts/example_extracts/extract_ckd_demog.py.
     """
-    quarterly_reports = []
+    reports = []
     with _session(SERVER)() as session:
         for year, quarter in quarters:
             _, quarter_end = _quarter_dates(year, quarter)
             print(f"calculating {year} Q{quarter}")
 
-            ckd_prevalent_reports = []
             for centre in centres:
                 print(f"calculating {centre}")
-                # Extract prevalent
                 try:
-                    ckd_prevalent_report = ckd_prevalent(
+                    report = ckd_prevalent(
                         session, centre, quarter_end, egfr_mode="last"
                     )
                 except EmptyCohortError:
@@ -172,21 +180,50 @@ def extract_equivalent_ckd(
                     print(f"Skipping {centre} {year} Q{quarter}: {e}")
                     continue
 
-                ckd_prevalent_reports.append(ckd_prevalent_report)
+                reports.append(report.assign(year=year, quarter=quarter))
 
-            ckd_prevalent_combined = (
-                pd.concat(ckd_prevalent_reports, ignore_index=True)
-                if ckd_prevalent_reports
-                else pd.DataFrame()
+    return _concat_frames(reports)
+
+
+def _extract_krt_centre(
+    session: Session, centre: str, year: int, quarter: int
+) -> list[pd.DataFrame]:
+    """Incident and prevalent KRT cohorts for one centre and quarter.
+
+    A centre may have no incident or no prevalent patients, in which case
+    that cohort is left out. Each frame carries its year, quarter and age_ref.
+    """
+    quarter_start, quarter_end = _quarter_dates(year, quarter)
+
+    reports = []
+    try:
+        incident = krt_incident(session, centre, quarter_end, quarter_start)
+        # assign returns a copy, avoiding SettingWithCopyWarning
+        reports.append(
+            incident.assign(
+                incidprev="Incident",
+                year=year,
+                quarter=quarter,
+                age_ref=quarter_end,
             )
+        )
+    except EmptyCohortError:
+        print(f"Empty Incident cohort for {centre} {year} Q{quarter}")
 
-            # add year and quarter
-            if not ckd_prevalent_combined.empty:
-                ckd_prevalent_combined["year"] = year
-                ckd_prevalent_combined["quarter"] = quarter
-            quarterly_reports.append(ckd_prevalent_combined)
+    try:
+        prevalent = krt_prevalent(session, centre, quarter_end)
+        reports.append(
+            prevalent.assign(
+                incidprev="Prevalent",
+                year=year,
+                quarter=quarter,
+                age_ref=quarter_end,
+            )
+        )
+    except EmptyCohortError:
+        print(f"Empty Prevalent cohort for {centre} {year} Q{quarter}")
 
-    return pd.concat(quarterly_reports, ignore_index=True)
+    return reports
 
 
 def extract_equivalent_krt(
@@ -200,24 +237,14 @@ def extract_equivalent_krt(
     row carries age_ref (its quarter end) so relative_age can age the
     union of quarters correctly.
     """
-    
     reports = []
     with _session(SERVER)() as session:
         for year, quarter in quarters:
-            quarter_start, quarter_end = _quarter_dates(year, quarter)
             print(f"calculating {year} Q{quarter}")
-            
             for centre in centres:
-                report_incident = krt_incident(session, centre, quarter_end, quarter_start)
-                report_incident["incidprev"] = "Incident"
-                report_prevalent = krt_prevalent(session, centre, quarter_end)
-                report_prevalent["incidprev"] = "Prevalent"
-                combined = pd.concat([report_incident,report_prevalent])
-                combined["year"] = year
-                combined["quarter"] = quarter
-                reports.append(combined)
-           
-    return pd.concat(reports, ignore_index=True)
+                reports.extend(_extract_krt_centre(session, centre, year, quarter))
+
+    return _concat_frames(reports)
 
 
 def ckd_label_and_aggregate(
@@ -230,10 +257,7 @@ def ckd_label_and_aggregate(
     already carry it and aggregated over; anything left over raises so new
     variables in future releases are noticed.
     """
-    
-
     remaining = {name.lower(): name for name in variables}
-    
     column_variables = [
         "centre_code",
         "satellite_code",
@@ -242,21 +266,18 @@ def ckd_label_and_aggregate(
         "year",
         "quarter",
     ]
-    
-    ckd_dataframe["clinictype_dup"] = ckd_dataframe["clinictype"]
+
+    ckd_dataframe = ckd_dataframe.assign(clinictype_dup=ckd_dataframe["clinictype"])
     row_variables = []
     # cohort column -> previous extract's variable2 name, e.g. sex -> "Sex"
     attribute_names = {}
 
     with _session(SERVER)() as session:
-        # aggregate all over clinic type: clinictype_dupe keeps it as a partition
-        #if "clinic type" in remaining:
-        #    ckd_dataframe = ckd_dataframe.assign(
-        #        clinictype_dupe=ckd_dataframe["clinictype"]
-        #    )
-        #    column_variables.append("clinictype_dupe")
-        #    row_variables.append("clinictype")
-        #    attribute_names["clinictype"] = remaining.pop("clinic type")
+        # clinic type is both a partition column (clinictype_dup -> dialtplt)
+        # and a row attribute in the previous extract
+        if "clinic type" in remaining:
+            row_variables.append("clinictype")
+            attribute_names["clinictype"] = remaining.pop("clinic type")
 
         if "ethnicity" in remaining:
             ckd_dataframe = ethnicity(ckd_dataframe, session)
@@ -325,20 +346,21 @@ def krt_label_and_aggregate(
         "incidprev",
         "dialtplt_dup",
         "year",
-        "quarter"
-        #"rolling_year",
+        "quarter",
     ]
     row_variables = []
     attribute_names = {}
-    krt_dataframe = krt_dataframe.assign(dialtplt_dup=krt_dataframe["dialtplt"])
 
     with _session(SERVER)() as session:
         # recode dialtplt to the previous extract's labels before the dup
-        krt_dataframe = krt_dataframe.assign(
-            dialtplt=krt_dataframe["dialtplt"].replace(DIALTPLT_MAP)
-        )
+        dialtplt = krt_dataframe["dialtplt"].replace(DIALTPLT_MAP)
+        krt_dataframe = krt_dataframe.assign(dialtplt=dialtplt, dialtplt_dup=dialtplt)
 
-        # partition by dialtplt and also melt it as the 'KRT type' rows
+        # 'KRT type' is a row attribute in the previous extract; dialtplt_dup
+        # stays the partition column
+        if "krt type" in remaining:
+            row_variables.append("dialtplt")
+            attribute_names["dialtplt"] = remaining.pop("krt type")
 
         if "age" in remaining:
             krt_dataframe = relative_age(
@@ -358,8 +380,13 @@ def krt_label_and_aggregate(
             row_variables.append("sex")
             attribute_names["sex"] = remaining.pop("sex")
 
+        imd_key = "imddecile" if "imddecile" in remaining else "imd"
+        if imd_key in remaining:
+            krt_dataframe = imd(session, krt_dataframe)
+            row_variables.append("imddecile")
+            attribute_names["imddecile"] = remaining.pop(imd_key)
+
         krt_dataframe = adult_paed(session, krt_dataframe)
-        
 
     if remaining:
         raise ValueError(f"Unsupported variables: {sorted(remaining.values())}")
@@ -368,12 +395,14 @@ def krt_label_and_aggregate(
         set(zip(krt_dataframe["year"], krt_dataframe["quarter"], strict=True))
     )
     rolling_years = _rolling_year_map(quarters)
-    krt_dataframe["rolling_year"] = [
-        rolling_years[(year, quarter)]
-        for year, quarter in zip(
-            krt_dataframe["year"], krt_dataframe["quarter"], strict=True
-        )
-    ]
+    krt_dataframe = krt_dataframe.assign(
+        rolling_year=[
+            rolling_years[(year, quarter)]
+            for year, quarter in zip(
+                krt_dataframe["year"], krt_dataframe["quarter"], strict=True
+            )
+        ]
+    )
 
     output = aggregate_data(
         cohort_wide=krt_dataframe,
@@ -436,23 +465,47 @@ def compare_counts(previous: pd.DataFrame, current: pd.DataFrame) -> pd.DataFram
     )
 
 
+# a row is interesting when both extracts have more than 10 patients and
+# they differ by more than 10%
+SIGNIFICANT_COUNT = 10
+SIGNIFICANT_PCT = 10
+
+
 def report_discrepancies(
     label: str, previous: pd.DataFrame, current: pd.DataFrame
 ) -> pd.DataFrame:
-    """Compare previous and current extracts, print discrepancies, return comparison."""
+    """Compare previous and current extracts, print discrepancies, return comparison.
+
+    Rows in both extracts with at least SIGNIFICANT_COUNT patients on both
+    sides and a difference over SIGNIFICANT_PCT percent are significant;
+    their first ten (largest difference first) are printed. The returned
+    comparison is sorted the same way so the workbook is too.
+    """
     comparison = compare_counts(previous, current)
-    discrepancies = comparison.loc[comparison["count_diff"] != 0]
+    comparison = comparison.sort_values(
+        "pct_diff",
+        ascending=False,
+        key=lambda series: series.abs().fillna(float("inf")),
+    )
+
+    significant = comparison.loc[
+        (comparison["match_category"] == "both")
+        & (comparison["count_previous"] > SIGNIFICANT_COUNT)
+        & (comparison["count_current"] > SIGNIFICANT_COUNT)
+        & (comparison["pct_diff"].abs() > SIGNIFICANT_PCT)
+    ]
+    in_both = comparison["match_category"] == "both"
+    agreeing = in_both.sum() - len(significant)
+
     print(f"[{label}] rows previous={len(previous)}")
     print(f"[{label}] rows current={len(current)}")
-    print(f"[{label}] matching={len(comparison) - len(discrepancies)}")
-    print(f"[{label}] discrepancies={len(discrepancies)}")
     print(
-        discrepancies.sort_values(
-            "pct_diff",
-            ascending=False,
-            key=lambda series: series.abs().fillna(float("inf")),
-        )
+        f"[{label}] in both, agreeing (<= {SIGNIFICANT_PCT}% or "
+        f"<= {SIGNIFICANT_COUNT} patients): {agreeing}"
     )
+    print(f"[{label}] significant discrepancies: {len(significant)}")
+    print(significant.head(10))
+
     return comparison
 
 
