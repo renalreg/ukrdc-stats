@@ -29,12 +29,12 @@ TODO: create a unique id to attach to report runs and output all the input param
 
 ### Findings
 - Comparison of aggregate numbers between runs shows numbers are more in line with what we would expect after Phil did a fix for calculators re GFR.
-- For the 'Other' clinical group, numbers in recent quarters look sensible but still quite different in earlier quarters. 
+- For the 'Other' clinical group, numbers in recent quarters look sensible but still quite different in earlier quarters.
 - Some centres (BHLY and RAJ) are not outputing the full range of ckd code and defaulting to fallback 900 code
 
 ### Actions
 WM to:
-- Run aggregated checks for BILLY units. 
+- Run aggregated checks for BILLY units.
 PM to:
 - Check possible reasons for discrepancies for 'Other' group.
 

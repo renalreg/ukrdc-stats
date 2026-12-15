@@ -64,11 +64,69 @@ def age(
     Raises:
         ValueError: If the cohort is already labelled with age.
     """
-    if bins is None:
-        bins = {
-            "bins": [0, 18, 35, 55, 75, 150],
-            "labels": ["Under 18", "18-34", "35-54", "55-74", "75+"],
-        }
+    return relative_age(
+        patient_cohort,
+        reference_date=reference_date,
+        bins=bins,
+        session=session,
+    )
+
+
+def relative_age(
+    patient_cohort: pd.DataFrame,
+    reference_date: dt.datetime | None = None,
+    year: int | None = None,
+    quarter: int | None = None,
+    column: str | None = None,
+    bins: dict[str, Any] | None = None,
+    session: Session | None = None,
+) -> pd.DataFrame:
+    """Calculate age groups relative to a reference date or column.
+
+    Used when a cohort unions patients from different reference times (e.g.
+    incident cohorts from different quarters): each row is aged against its
+    own reference instead of a single date. Year and quarter are converted
+    to the quarter end date.
+
+    Args:
+        patient_cohort (pd.DataFrame): DataFrame containing patient data with
+            a 'birthtime' column.
+        reference_date (dt.datetime | None, optional): Single reference date
+            for all rows. Defaults to None.
+        year (int | None, optional): Reference year, used with quarter.
+            Defaults to None.
+        quarter (int | None, optional): Reference quarter, used with year.
+            Defaults to None.
+        column (str | None, optional): Column holding per-row reference
+            datetimes. Takes precedence over the other reference options.
+            Defaults to None.
+        bins (dict[str, Any], optional): Dictionary with 'bins' and 'labels'
+            keys. Defaults to the standard UKRR age groups.
+        session (Session | None, optional): UKRDC session used to fetch
+            birthtime when the column is missing. Defaults to None.
+
+    Returns:
+        pd.DataFrame: DataFrame with 'decimalage' and 'age' columns added.
+
+    Raises:
+        MissingColumnError: If column is given but absent from the cohort.
+        ValueError: If no reference is given, or the cohort is already
+            labelled with age.
+    """
+    if column is not None:
+        if column not in patient_cohort.columns:
+            raise MissingColumnError(f"patient_cohort is missing column '{column}'")
+        patient_cohort["age_ref_date"] = patient_cohort[column]
+    elif year is not None and quarter is not None:
+        if quarter < 4:
+            quarter_end = dt.datetime(year, quarter * 3 + 1, 1) - dt.timedelta(days=1)
+        else:
+            quarter_end = dt.datetime(year, 12, 31)
+        patient_cohort["age_ref_date"] = quarter_end
+    elif reference_date is not None:
+        patient_cohort["age_ref_date"] = reference_date
+    else:
+        raise ValueError("Provide reference_date, year and quarter, or column")
 
     if "birthtime" not in patient_cohort.columns:
         patient_cohort = _fetch_missing_demog(patient_cohort, "birthtime", session)
@@ -76,8 +134,14 @@ def age(
     if "age" in patient_cohort.columns:
         raise ValueError("Cohort already labelled with age")
 
+    if bins is None:
+        bins = {
+            "bins": [0, 18, 35, 55, 75, 150],
+            "labels": ["Under 18", "18-34", "35-54", "55-74", "75+"],
+        }
+
     patient_cohort["decimalage"] = (
-        reference_date - patient_cohort["birthtime"]
+        patient_cohort["age_ref_date"] - patient_cohort["birthtime"]
     ).dt.days / 365.25
     patient_cohort["age"] = pd.cut(
         patient_cohort["decimalage"],
@@ -86,7 +150,7 @@ def age(
         include_lowest=True,
     )
 
-    return patient_cohort
+    return patient_cohort.drop(columns=["age_ref_date"])
 
 
 def sex(

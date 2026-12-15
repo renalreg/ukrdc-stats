@@ -167,7 +167,8 @@ class ckd_prevalent_schema(ckd_ukrdc_base_schema):
     decimalage: Series[float]
     age: Series[str]
     adult_paed: Series[str]
-    egfr_min: Series[int]
+    # nullable for ckd_prevalent's "no_filter" mode
+    egfr_min: Series[pd.Int64Dtype] = pa.Field(nullable=True)
 
     class Config:
         """Pandera model configuration."""

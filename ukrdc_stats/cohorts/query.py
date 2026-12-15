@@ -15,7 +15,7 @@ from typing import Literal
 import pandas as pd
 import pandera.pandas as pa
 from pandera.typing import DataFrame
-from sqlalchemy import and_, case, exists, func, or_, select
+from sqlalchemy import and_, case, exists, func, null, or_, select
 from sqlalchemy.orm import Session, aliased
 from ukrdc_sqla.ukrdc import (
     CodeMap,
@@ -401,6 +401,7 @@ def query_ckd_ukrdc(
     centre: str,
     prevalence_point: dt.datetime,
     extract_all: bool = False,
+    include_results: bool = True,
 ) -> DataFrame[ckd_ukrdc_base_schema]:
     """Query the ukrdc for the raw prevalent CKD cohort.
 
@@ -410,6 +411,8 @@ def query_ckd_ukrdc(
         prevalence_point (dt.datetime): Point the cohort is calculated at.
         extract_all (bool): Keep every matching record instead of the most
             recent per patient.
+        include_results (bool): Query eGFR and creatinine result items. If
+            False those columns are returned as nulls.
 
     Returns:
         ckd_ukrdc_base_schema: Patient cohort dataframe.
@@ -477,6 +480,16 @@ def query_ckd_ukrdc(
         .label("max_creatinine_date")
     )
 
+    result_cols = [
+        lab_egfr_sub,
+        max_crea_val_sub,
+        max_crea_units_sub,
+        max_crea_date_sub,
+    ]
+    if not include_results:
+        # Null placeholders keep the schema columns without touching ResultItem
+        result_cols = [null().label(col.name) for col in result_cols]
+
     query_ckd_patients = (
         select(
             PatientRecord.pid,
@@ -497,10 +510,7 @@ def query_ckd_ukrdc(
             Patient.ethnicgroupdesc,
             CodeMap.destination_code.label("ukkaethnicity"),
             ModalityCodes.registry_code_type,
-            lab_egfr_sub,
-            max_crea_val_sub,
-            max_crea_units_sub,
-            max_crea_date_sub,
+            *result_cols,
         )
         .join(Treatment, Treatment.pid == PatientRecord.pid)
         .join(Patient, Patient.pid == PatientRecord.pid)
@@ -635,15 +645,21 @@ def query_ckd_treatment_archive(
 
 @pa.check_output(ckd_ukrdc_base_schema)
 def query_ckd(
-    session: Session, facility_code: str, prevalence_point: dt.datetime
+    session: Session,
+    facility_code: str,
+    prevalence_point: dt.datetime,
+    include_results: bool = True,
 ) -> DataFrame[ckd_ukrdc_base_schema]:
     """Return the base query which forms the basis of the ckd cohort.
 
     Includes data from the ukrdc with corrections from the removed
-    xml_archive database.
+    xml_archive database. Set include_results to False to skip querying
+    eGFR and creatinine result items.
     """
     # query the data in the ukrdc database
-    ckd_ukrdc = query_ckd_ukrdc(session, facility_code, prevalence_point)
+    ckd_ukrdc = query_ckd_ukrdc(
+        session, facility_code, prevalence_point, include_results=include_results
+    )
 
     # send every sendingfacility present in the cohort to the archive. pid is
     # only unique per (nationalid, sendingfacility) so archive rows must map
