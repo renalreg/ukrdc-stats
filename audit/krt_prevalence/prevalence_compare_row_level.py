@@ -18,10 +18,10 @@ from ukrdc_stats.labellers.base import nhs_number
 from ukrdc_stats.utils.database import get_sessionmaker
 
 LIVE_FACILITIES = [
-    "RAQ01",  # Lister (Stevenage)
-    "RH8",  # RD&E
-    "RHW01",  # Reading
-    "RCSLB",
+    "RQR13",  
+    "RAE05",  
+    "RCB55", 
+    "RF201",
 ]
 
 SERVER = "ukrdc_live"
@@ -60,6 +60,8 @@ def load_rr_reference(path: Path) -> pd.DataFrame:
     rr = pd.read_csv(
         path, usecols=["rrno", "nhsno", "trt", "centre"], dtype={"nhsno": str}
     )
+    # RQ000 was renamed to RQR13 in the UKRDC
+    rr["centre"] = rr["centre"].replace({"RQ000": "RQR13"})
     rr.loc[rr["trt"] == "Xp", "trt"] = "TX"
     return rr.rename(columns={"nhsno": "nhs_no"}).dropna(subset=["nhs_no"])
 
