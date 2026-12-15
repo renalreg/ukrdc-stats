@@ -103,7 +103,6 @@ def load_input(file_path: Path) -> LoadedExtract:
         f"variable2 = {_uniques(data, 'variable2')}\n"
         f"dialtplt = {_uniques(data, 'dialtplt')}"
     )
-    print(data.head())
 
     return {
         "dataframe": data,
@@ -168,7 +167,8 @@ def extract_equivalent_ckd(
             print(f"calculating {year} Q{quarter}")
 
             for centre in centres:
-                print(f"calculating {centre}")
+                # carriage return keeps progress on one line per quarter
+                print(f"calculating {centre:<10}", end="\r")
                 try:
                     report = ckd_prevalent(
                         session, centre, quarter_end, egfr_mode="last"
@@ -181,6 +181,7 @@ def extract_equivalent_ckd(
                     continue
 
                 reports.append(report.assign(year=year, quarter=quarter))
+            print()  # end the progress line before the next quarter header
 
     return _concat_frames(reports)
 
