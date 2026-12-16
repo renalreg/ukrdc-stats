@@ -270,7 +270,9 @@ def _(
     periods = quarter_sequence(start_year, start_quarter, 8)
     data = read_extract()
     centre_data = data[data["centre_code"].astype(str) == centre]
-    existing_periods = set(zip(centre_data["year"], centre_data["quarter"]))
+    existing_periods = set(
+        zip(centre_data["year"], centre_data["quarter"], strict=False)
+    )
     missing_periods = [period for period in periods if period not in existing_periods]
 
     calculated_periods = 0
