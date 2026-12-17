@@ -42,7 +42,7 @@ def _session(server: str) -> sessionmaker[Session]:
         raise RuntimeError(
             "Missing UKRDC_STATS_KEYPATH. Set it in your environment or in a .env file."
         )
-    return get_sessionmaker(server, keypath=KEYPATH, caching=True)
+    return get_sessionmaker(server, keypath=KEYPATH, caching=False)
 
 
 def _uniques(data: pd.DataFrame, column: str) -> list[str] | None:
@@ -72,8 +72,8 @@ def load_input(file_path: Path) -> LoadedExtract:
         # tiny slice for a fast end-to-end debug run
         data = data[
             (data["variable2"] == "Sex")
-            & (data["centre_code"] == "RFPFG")
-            & (data["year"] == 2025)
+            & (data["centre_code"] == "RQR13")
+            & (data["year"] == 2026)
             & (data["quarter"] == 2)
         ]
     else:
@@ -472,6 +472,11 @@ SIGNIFICANT_COUNT = 10
 SIGNIFICANT_PCT = 10
 
 
+def _as_pct(part: int, whole: int) -> str:
+    """Format part/whole as a percentage, or empty when whole is zero."""
+    return f" ({part / whole * 100:.1f}%)" if whole else ""
+
+
 def report_discrepancies(
     label: str, previous: pd.DataFrame, current: pd.DataFrame
 ) -> pd.DataFrame:
@@ -496,15 +501,23 @@ def report_discrepancies(
         & (comparison["pct_diff"].abs() > SIGNIFICANT_PCT)
     ]
     in_both = comparison["match_category"] == "both"
-    agreeing = in_both.sum() - len(significant)
+    in_both_count = in_both.sum()
+    agreeing = in_both_count - len(significant)
 
     print(f"[{label}] rows previous={len(previous)}")
-    print(f"[{label}] rows current={len(current)}")
+    print(
+        f"[{label}] rows current={len(current)}"
+        f"{_as_pct(len(current), len(previous))} of previous"
+    )
     print(
         f"[{label}] in both, agreeing (<= {SIGNIFICANT_PCT}% or "
         f"<= {SIGNIFICANT_COUNT} patients): {agreeing}"
+        f"{_as_pct(agreeing, in_both_count)}"
     )
-    print(f"[{label}] significant discrepancies: {len(significant)}")
+    print(
+        f"[{label}] significant discrepancies: {len(significant)}"
+        f"{_as_pct(len(significant), in_both_count)}"
+    )
     print(significant.head(10))
 
     return comparison

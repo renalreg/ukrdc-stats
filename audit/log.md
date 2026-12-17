@@ -32,11 +32,20 @@ TODO: create a unique id to attach to report runs and output all the input param
 - Confirmed an issue with the transplant centre allocation.
 - The code that reassigns transplant patients from their transplant centre to their treatment centre was at fault.
 - It was picking up patients under follow-up and reassigning them back to their transplanting centres.
+- Comparison of the current KRT extract against the Sep 2026 release showed
+  the incident cohort collapsing to 40 patients nationally (99RQR13: 32,
+  RQR13: 8, every other centre 0). E.g. RQR13 2024 Q3 incident HD went 23 -> 1.
+- Root cause: the dogpile query cache. Re-running `check_rows_against_previous.py`
+  with `caching=False` returns correct incident numbers. 
+  
+- ai slop explaination: The cache key falls back to uncompiled statement text (with placeholder binds) when `literal_binds` compilation fails, so cached rows from one centre/quarter are served to all
+  others and then dropped by the `centre_code` filter inside `krt_incident`.
 
 ### Actions
 
 - Fixed by excluding 120 (transplant follow-up) from the mask and limiting it to short (<30 day) treatments.
 - Functionality of `_reassign_transplants` needs further review, speccing and testing.
+- Caching should be set to false until fix is implemented
 
 ## 02-12-26
 **Audit**: CKD checks (previous data vs current)
