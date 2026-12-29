@@ -192,14 +192,19 @@ def pre_start_careplanning(
 
     # merge_asof selects the latest assessment starting on or before fromtime
     careplanning_data = careplanning_data.dropna(subset=["pid", "assessmentstart"])
-    cohort = pd.merge_asof(
-        cohort.sort_values("fromtime"),
-        careplanning_data.sort_values("assessmentstart"),
-        left_on="fromtime",
-        right_on="assessmentstart",
-        by="pid",
-        direction="backward",
-    )
+    # James M 29-Dec-26 complains if careplanning_data is an empty df
+    if not careplanning_data.empty:
+        cohort = pd.merge_asof(
+            cohort.sort_values("fromtime"),
+            careplanning_data.sort_values("assessmentstart"),
+            left_on="fromtime",
+            right_on="assessmentstart",
+            by="pid",
+            direction="backward",
+        )
+    else:
+        cohort["assessmentoutcome"] = ''
+        print("Centre has no careplanning data in this quarter")
     cohort["assessmentoutcome"] = cohort["assessmentoutcome"].fillna("No assessment")
 
     return cohort
