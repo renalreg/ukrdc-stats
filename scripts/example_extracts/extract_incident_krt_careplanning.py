@@ -13,9 +13,9 @@ from ukrdc_stats.utils.database import get_sessionmaker
 config = dotenv_values(".env")
 KEYPATH = config.get("UKRDC_STATS_KEYPATH")
 
-YEAR_START: int = 2025
-QUARTER_START: int = 4
-NO_OF_QUARTERS: int = 4
+YEAR_START: int = 2026
+QUARTER_START: int = 1
+NO_OF_QUARTERS: int = 1
 OUTPUT_DIR: Path = Path(".do_not_commit")
 SERVER: str = "ukrdc_live"
 OUTPUT_FILE: Path = Path(f"krt_incident_careplanning_{SERVER}_{YEAR_START}.csv")

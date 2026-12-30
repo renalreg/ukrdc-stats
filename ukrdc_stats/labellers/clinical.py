@@ -189,7 +189,10 @@ def pre_start_careplanning(
     ].copy()
     careplanning_data["assessmentoutcome"] = (
         careplanning_data["assessmentoutcomecode"]
-        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable"})
+        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable", \
+              "4": "Referred for assessment", "5": "Assessment in progress", \
+              "6": "Opts for transplant", "7": "Opts for ICHD", "8": "Opts for HHD", \
+              "9": "Opts for PD", "10": "Opts for supportive care"})
         .fillna("Other")
     )
 
