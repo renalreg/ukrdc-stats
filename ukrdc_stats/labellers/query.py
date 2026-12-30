@@ -259,7 +259,7 @@ def query_postcodes(
 def query_careplanning(
     archieve_session: Session,
     facility_codes: list[str],
-    assessment_type: Sequence[str] = ("TRTassess", "RRTassess", "PPDassess"),
+    assessment_type: Sequence[str] = ("TPLTassess", "RRTassess", "PPDassess"),
     prevalence_point: dt.datetime | None = None,
 ) -> pd.DataFrame:
     """Extract care-planning assessments from the archive database.

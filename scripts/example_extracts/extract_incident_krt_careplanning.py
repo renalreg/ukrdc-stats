@@ -41,7 +41,7 @@ CENTRES = [
     "RF201",  # Hull
     "RQR13",  # St James' Leeds Adults
     "RM574", # Manchester Adults
-    "RW3RM", # Manchester Childrens
+#    "RW3RM", # Manchester Childrens
     "RJZ",   # Kings
     "RJ121", # Evelina Childrens
     "RJ122", # Guys

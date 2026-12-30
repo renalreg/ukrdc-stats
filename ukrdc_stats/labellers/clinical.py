@@ -194,6 +194,8 @@ def pre_start_careplanning(
     careplanning_data = careplanning_data.dropna(subset=["pid", "assessmentstart"])
     # James M 29-Dec-26 complains if careplanning_data is an empty df
     if not careplanning_data.empty:
+        careplanning_data['assessmentstart'] = pd.to_datetime(careplanning_data['assessmentstart'], errors='coerce')
+        careplanning_data = careplanning_data[careplanning_data.assessmentstart.notna()]
         cohort = pd.merge_asof(
             cohort.sort_values("fromtime"),
             careplanning_data.sort_values("assessmentstart"),
