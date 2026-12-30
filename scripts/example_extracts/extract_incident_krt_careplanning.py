@@ -86,7 +86,7 @@ def main():
                 )
                 krt_incident_report = sex(krt_incident_report, session=session)
                 krt_incident_report = pre_start_careplanning(
-                    session, krt_incident_report, "TPLTassess"
+                    session, krt_incident_report, "RRTassess"
                 )
 
                 # Recode transplants

@@ -67,15 +67,15 @@ def prevalent_careplanning(
         NotImplementedError: If the cohort contains non-UKRDC extracts.
     """
     if assessment_type is None:
-        assessment_type = ["TPLTassess", "KRTassess", "PPDassess"]
+        assessment_type = ["TPLTassess", "RRTassess", "PPDassess"]
 
     _check_ukrdc_extract(cohort)
 
     for at in assessment_type:
-        if at not in ["TPLTassess", "KRTassess", "PPDassess"]:
+        if at not in ["TPLTassess", "RRTassess", "PPDassess"]:
             msg = f""" Assessment type {at} passed which is not in the dataset:
             TPLTassess -> transplant suitability assessment
-            KRTassess -> prefered choice of krt
+            RRTassess -> prefered choice of krt
             PPDassess -> prefered place of dying
             """
             raise ValueError(msg)
@@ -113,7 +113,10 @@ def prevalent_careplanning(
     ].copy()
     careplanning_data["assessmentoutcome"] = (
         careplanning_data["assessmentoutcomecode"]
-        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable"})
+        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable", \
+              "4": "Referred for assessment", "5": "Assessment in progress", \
+              "6": "Opts for transplant", "7": "Opts for ICHD", "8": "Opts for HHD", \
+              "9": "Opts for PD", "10": "Opts for supportive care"})
         .fillna("Other")
     )
 
@@ -151,7 +154,7 @@ def pre_start_careplanning(
     """
     _check_ukrdc_extract(cohort)
 
-    if assessment_type not in ["TPLTassess", "KRTassess"]:
+    if assessment_type not in ["TPLTassess", "RRTassess"]:
         raise ValueError("assessment_type must be either 'TPLTassess' or 'KRTassess'")
 
     for column in ["pid", "sendingfacility", "fromtime"]:
