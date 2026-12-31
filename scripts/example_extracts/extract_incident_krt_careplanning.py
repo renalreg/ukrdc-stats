@@ -13,20 +13,43 @@ from ukrdc_stats.utils.database import get_sessionmaker
 config = dotenv_values(".env")
 KEYPATH = config.get("UKRDC_STATS_KEYPATH")
 
-YEAR_START: int = 2024
-QUARTER_START: int = 3
+YEAR_START: int = 2026
+QUARTER_START: int = 1
 NO_OF_QUARTERS: int = 1
 OUTPUT_DIR: Path = Path(".do_not_commit")
 SERVER: str = "ukrdc_live"
 OUTPUT_FILE: Path = Path(f"krt_incident_careplanning_{SERVER}_{YEAR_START}.csv")
 
 CENTRES = [
-    "RL403",
-    "99RQR13",
-    "RAE05",
-    "RCB55",
-    "RF201",
-    "RQR13",
+    # live
+    "RAJ",  # MSE
+    "RAQ01",  # Lister (Stevenage)
+    "RCSLB",  # Nottingham Adults
+#    "99RCSLB", # Nottingham Childrens
+    "RH8",  # RD&E
+    "RHW01",  # Reading
+    "RK7CC",  # Sheffield
+    "RL403",  # Wolverhampton
+    "RNJ00",  # Barts
+    "RFPFG",  # Derby
+    "RBD01",  # Dorset
+    "RLZ01",  # Shrewsbury
+    "RP5",  # Doncaster
+    "99RQR13",  # St James' Leeds Childrens
+    "RAE05",  # St Lukes, Bradford
+    "RCB55",  # York
+    "RF201",  # Hull
+    "RQR13",  # St James' Leeds Adults
+    "RM574", # Manchester Adults
+#    "RW3RM", # Manchester Childrens
+    "RJZ",   # Kings
+    "RJ121", # Evelina Childrens
+    "RJ122", # Guys
+    "RKB01",  # Coventry
+    "RGU01", # Royal Sussex, Brighton
+    "RHU02", # Portsmouth
+#    "RK950", # Derriford, Plymouth
+#    "RM102", # Norfolk and Norwich
 ]
 
 
@@ -46,19 +69,24 @@ def main():
                 ) - dt.timedelta(days=1)
             else:
                 quarter_end = dt.datetime(current_year, 12, 31)
-
+            print(current_year,"Q", current_quarter)
             krt_incident_reports = []
             for centre in CENTRES:
+                print(centre)
                 # Extract incident and label
                 krt_incident_report = krt_incident(
                     session, centre, quarter_end, quarter_start
                 )
+                if krt_incident_report.empty:
+                    print("Centre ",centre, " has no incident patients in quarter ", str(current_year), "Q", str(current_quarter))
+                    continue
+
                 krt_incident_report = age(
                     krt_incident_report, quarter_end, session=session
                 )
                 krt_incident_report = sex(krt_incident_report, session=session)
                 krt_incident_report = pre_start_careplanning(
-                    session, krt_incident_report, "TPLTassess"
+                    session, krt_incident_report, "RRTassess"
                 )
 
                 # Recode transplants

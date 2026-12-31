@@ -14,7 +14,7 @@ config = dotenv_values(".env")
 KEYPATH = config.get("UKRDC_STATS_KEYPATH")
 
 YEAR_START: int = 2025
-QUARTER_START: int = 2
+QUARTER_START: int = 4
 NO_OF_QUARTERS: int = 4
 OUTPUT_DIR: Path = Path(".do_not_commit")
 SERVER: str = "ukrdc_live"
@@ -24,22 +24,33 @@ OUTPUT_FILE: Path = Path(f"krt_demog_{SERVER}_{YEAR_START}.csv")
 CENTRES = [
     # live
     "RAJ",  # MSE
-    # "RAQ01",  # Lister (Stevenage)
-    # "RCSLB",  # Nottingham
-    # "RH8",  # RD&E
-    # "RHW01",  # Reading
-    # "RK7CC",  # Sheffield
-    # "RL403",  # Wolverhampton
-    # "RNJ00",  # Barts
-    # "RFPFG",  # Derby
-    # "RBD01",  # Dorset
-    # "RLZ01",  # Shrewsbury
-    # "RP5",  # Doncaster
-    "99RQR13",  # Leeds Childrens
+    "RAQ01",  # Lister (Stevenage)
+    "RCSLB",  # Nottingham Adults
+#    "99RCSLB", # Nottingham Childrens
+    "RH8",  # RD&E
+    "RHW01",  # Reading
+    "RK7CC",  # Sheffield
+    "RL403",  # Wolverhampton
+    "RNJ00",  # Barts
+    "RFPFG",  # Derby
+    "RBD01",  # Dorset
+    "RLZ01",  # Shrewsbury
+    "RP5",  # Doncaster
+    "99RQR13",  # St James' Leeds Childrens
     "RAE05",  # St Lukes, Bradford
     "RCB55",  # York
     "RF201",  # Hull
-    "RQR13",  # St James
+    "RQR13",  # St James' Leeds Adults
+    "RM574", # Manchester Adults
+    "RW3RM", # Manchester Childrens
+    "RJZ",   # Kings
+    "RJ121", # Evelina Childrens
+    "RJ122", # Guys
+    "RKB01",  # Coventry
+    "RGU01", # Royal Sussex, Brighton
+    "RHU02", # Portsmouth
+#    "RK950", # Derriford, Plymouth
+#    "RM102", # Norfolk and Norwich
 ]
 
 # CENTRES = ["RFBAK"]
@@ -61,10 +72,11 @@ def main():
                 ) - dt.timedelta(days=1)
             else:
                 quarter_end = dt.datetime(current_year, 12, 31)
-
+            print(current_year,"Q", current_quarter)
             krt_incident_reports = []
             krt_prevalent_reports = []
             for centre in CENTRES:
+                print(centre)
                 # Extract incident and label
                 krt_incident_report = krt_incident(
                     session, centre, quarter_end, quarter_start

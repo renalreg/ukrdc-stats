@@ -1,6 +1,7 @@
 """Clinical labellers: careplanning, first-seen, vascular access, dialysis."""
 
 import datetime as dt
+import warnings
 
 import pandas as pd
 from sqlalchemy.orm import Session
@@ -67,15 +68,15 @@ def prevalent_careplanning(
         NotImplementedError: If the cohort contains non-UKRDC extracts.
     """
     if assessment_type is None:
-        assessment_type = ["TPLTassess", "KRTassess", "PPDassess"]
+        assessment_type = ["TPLTassess", "RRTassess", "PPDassess"]
 
     _check_ukrdc_extract(cohort)
 
     for at in assessment_type:
-        if at not in ["TPLTassess", "KRTassess", "PPDassess"]:
+        if at not in ["TPLTassess", "RRTassess", "PPDassess"]:
             msg = f""" Assessment type {at} passed which is not in the dataset:
             TPLTassess -> transplant suitability assessment
-            KRTassess -> prefered choice of krt
+            RRTassess -> prefered choice of krt
             PPDassess -> prefered place of dying
             """
             raise ValueError(msg)
@@ -113,7 +114,20 @@ def prevalent_careplanning(
     ].copy()
     careplanning_data["assessmentoutcome"] = (
         careplanning_data["assessmentoutcomecode"]
-        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable"})
+        .map(
+            {
+                "1": "Unsuitable",
+                "2": "In-progress",
+                "3": "Suitable",
+                "4": "Referred for assessment",
+                "5": "Assessment in progress",
+                "6": "Opts for transplant",
+                "7": "Opts for ICHD",
+                "8": "Opts for HHD",
+                "9": "Opts for PD",
+                "10": "Opts for supportive care",
+            }
+        )
         .fillna("Other")
     )
 
@@ -151,8 +165,8 @@ def pre_start_careplanning(
     """
     _check_ukrdc_extract(cohort)
 
-    if assessment_type not in ["TPLTassess", "KRTassess"]:
-        raise ValueError("assessment_type must be either 'TPLTassess' or 'KRTassess'")
+    if assessment_type not in ["TPLTassess", "RRTassess"]:
+        raise ValueError("assessment_type must be either 'TPLTassess' or 'RRTassess'")
 
     for column in ["pid", "sendingfacility", "fromtime"]:
         if column not in cohort.columns:
@@ -186,20 +200,48 @@ def pre_start_careplanning(
     ].copy()
     careplanning_data["assessmentoutcome"] = (
         careplanning_data["assessmentoutcomecode"]
-        .map({"1": "Unsuitable", "2": "In-progress", "3": "Suitable"})
+        .map(
+            {
+                "1": "Unsuitable",
+                "2": "In-progress",
+                "3": "Suitable",
+                "4": "Referred for assessment",
+                "5": "Assessment in progress",
+                "6": "Opts for transplant",
+                "7": "Opts for ICHD",
+                "8": "Opts for HHD",
+                "9": "Opts for PD",
+                "10": "Opts for supportive care",
+            }
+        )
         .fillna("Other")
     )
 
-    # merge_asof selects the latest assessment starting on or before fromtime
-    careplanning_data = careplanning_data.dropna(subset=["pid", "assessmentstart"])
-    cohort = pd.merge_asof(
-        cohort.sort_values("fromtime"),
-        careplanning_data.sort_values("assessmentstart"),
-        left_on="fromtime",
-        right_on="assessmentstart",
-        by="pid",
-        direction="backward",
+    # merge_asof selects the latest assessment starting on or before fromtime,
+    # but fails on an empty right frame, so coerce and filter first. We should
+    # do an audit on empty assessmentstart and see if we can't clean then.
+    careplanning_data["assessmentstart"] = pd.to_datetime(
+        careplanning_data["assessmentstart"], errors="coerce"
     )
+    careplanning_data = careplanning_data.dropna(subset=["pid", "assessmentstart"])
+
+    merge_columns = ["assessmentstart", "assessmentend", "assessmentoutcome"]
+    if careplanning_data.empty:
+        warnings.warn(
+            f"{','.join(sending_facilities)}: no careplanning data", stacklevel=2
+        )
+        for column in merge_columns:
+            cohort[column] = pd.NA
+    else:
+        cohort = pd.merge_asof(
+            cohort.sort_values("fromtime"),
+            careplanning_data.sort_values("assessmentstart"),
+            left_on="fromtime",
+            right_on="assessmentstart",
+            by="pid",
+            direction="backward",
+        )
+
     cohort["assessmentoutcome"] = cohort["assessmentoutcome"].fillna("No assessment")
 
     return cohort
