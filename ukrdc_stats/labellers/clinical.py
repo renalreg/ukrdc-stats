@@ -11,6 +11,7 @@ from ukrdc_stats.labellers.query import (
     query_careplanning,
     query_dialysis_sessions,
     query_first_seen,
+    query_next_treatment,
     query_vascular_access,
 )
 from ukrdc_stats.utils.database import get_archive_sessionmaker
@@ -459,5 +460,65 @@ def hd_dialysis_frequency(
     patient_cohort["sessions_binned"] = patient_cohort["sessions_binned"].fillna(
         "Unavailable"
     )
+
+    return patient_cohort
+
+
+def next_treatment(
+    session: Session,
+    patient_cohort: pd.DataFrame,
+    date_or_column: dt.date | str,
+) -> pd.DataFrame:
+    """Append the next KRT treatment modality code, type and centre.
+
+    Args:
+        session (Session): UKRDC database session.
+        patient_cohort (pd.DataFrame): DataFrame containing a 'pid' column.
+        date_or_column (dt.date | str): A single reference date or the name of
+            a column containing row-specific reference dates.
+
+    Returns:
+        pd.DataFrame: The cohort with 'next_treatment_code', 'next_treatment'
+            and 'next_treatment_centre' columns added.
+
+    Raises:
+        MissingColumnError: If the pid or requested date column is missing.
+    """
+    if "pid" not in patient_cohort.columns:
+        raise MissingColumnError("patient_cohort must contain 'pid' column")
+    if isinstance(date_or_column, str) and date_or_column not in patient_cohort.columns:
+        raise MissingColumnError(
+            f"patient_cohort must contain '{date_or_column}' column"
+        )
+
+    if isinstance(date_or_column, str):
+        reference_dates = pd.to_datetime(
+            patient_cohort[date_or_column], errors="coerce"
+        )
+    else:
+        reference_dates = pd.Series(
+            pd.to_datetime(date_or_column), index=patient_cohort.index
+        )
+
+    pairs = pd.DataFrame(
+        {
+            "pid": patient_cohort["pid"].to_numpy(),
+            "reference_date": reference_dates.to_numpy(),
+        }
+    ).dropna()
+    pairs = pairs.drop_duplicates()
+    treatments = query_next_treatment(
+        session,
+        pairs["pid"].tolist(),
+        pairs["reference_date"].tolist(),
+    ).set_index(["pid", "reference_date"])
+
+    keys = pd.MultiIndex.from_arrays([patient_cohort["pid"], reference_dates])
+    for column in [
+        "next_treatment_code",
+        "next_treatment",
+        "next_treatment_centre",
+    ]:
+        patient_cohort[column] = treatments[column].reindex(keys).to_numpy()
 
     return patient_cohort

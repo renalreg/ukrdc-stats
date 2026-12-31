@@ -25,7 +25,7 @@ CENTRES = [
     "RAJ",  # MSE
     "RAQ01",  # Lister (Stevenage)
     "RCSLB",  # Nottingham Adults
-#    "99RCSLB", # Nottingham Childrens
+    #    "99RCSLB", # Nottingham Childrens
     "RH8",  # RD&E
     "RHW01",  # Reading
     "RK7CC",  # Sheffield
@@ -40,16 +40,16 @@ CENTRES = [
     "RCB55",  # York
     "RF201",  # Hull
     "RQR13",  # St James' Leeds Adults
-    "RM574", # Manchester Adults
-#    "RW3RM", # Manchester Childrens
-    "RJZ",   # Kings
-    "RJ121", # Evelina Childrens
-    "RJ122", # Guys
+    "RM574",  # Manchester Adults
+    #    "RW3RM", # Manchester Childrens
+    "RJZ",  # Kings
+    "RJ121",  # Evelina Childrens
+    "RJ122",  # Guys
     "RKB01",  # Coventry
-    "RGU01", # Royal Sussex, Brighton
-    "RHU02", # Portsmouth
-#    "RK950", # Derriford, Plymouth
-#    "RM102", # Norfolk and Norwich
+    "RGU01",  # Royal Sussex, Brighton
+    "RHU02",  # Portsmouth
+    #    "RK950", # Derriford, Plymouth
+    #    "RM102", # Norfolk and Norwich
 ]
 
 
@@ -69,7 +69,7 @@ def main():
                 ) - dt.timedelta(days=1)
             else:
                 quarter_end = dt.datetime(current_year, 12, 31)
-            print(current_year,"Q", current_quarter)
+            print(current_year, "Q", current_quarter)
             krt_incident_reports = []
             for centre in CENTRES:
                 print(centre)
@@ -78,7 +78,14 @@ def main():
                     session, centre, quarter_end, quarter_start
                 )
                 if krt_incident_report.empty:
-                    print("Centre ",centre, " has no incident patients in quarter ", str(current_year), "Q", str(current_quarter))
+                    print(
+                        "Centre ",
+                        centre,
+                        " has no incident patients in quarter ",
+                        str(current_year),
+                        "Q",
+                        str(current_quarter),
+                    )
                     continue
 
                 krt_incident_report = age(
@@ -90,7 +97,9 @@ def main():
                 )
 
                 # Recode transplants
-
+                krt_incident_report.loc[
+                    krt_incident_report["dialtplt"] == "TX", "assessmentoutcome"
+                ] = "Transplanted"
                 krt_incident_reports.append(krt_incident_report)
 
             krt_incident_combined = pd.concat(krt_incident_reports, ignore_index=True)

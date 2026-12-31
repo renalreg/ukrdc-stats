@@ -14,7 +14,7 @@ from contextlib import suppress
 from urllib.request import urlretrieve
 
 import pandas as pd
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import DateTime, String, and_, column, func, or_, select, values
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 from ukrdc_sqla.ukrdc import (
@@ -22,6 +22,7 @@ from ukrdc_sqla.ukrdc import (
     DialysisSession,
     Facility,
     LabOrder,
+    ModalityCodes,
     Patient,
     PatientRecord,
     ResultItem,
@@ -348,6 +349,84 @@ def query_careplanning(
         prevalent_assessments_df = pd.DataFrame(prevalent_assessments)
 
     return prevalent_assessments_df
+
+
+def query_next_treatment(
+    session: Session,
+    pids: Sequence[str],
+    reference_dates: Sequence[dt.datetime],
+    chunk_size: int = 100,
+) -> pd.DataFrame:
+    """Extract the first KRT treatment after each patient-specific date.
+
+    Args:
+        session (Session): UKRDC database session.
+        pids (Sequence[str]): Patient ids to extract treatments for.
+        reference_dates (Sequence[dt.datetime]): One reference date per pid.
+        chunk_size (int, optional): Patient/date pairs per query. Defaults to 100.
+
+    Returns:
+        pd.DataFrame: The next treatment's modality code, type and centre for
+            each patient/date pair.
+
+    Raises:
+        ValueError: If pids and reference_dates are different lengths.
+    """
+    if len(pids) != len(reference_dates):
+        raise ValueError("pids and reference_dates must be the same length")
+
+    pairs = list(dict.fromkeys(zip(pids, reference_dates, strict=True)))
+    results = []
+    columns = [
+        "pid",
+        "reference_date",
+        "next_treatment_code",
+        "next_treatment",
+        "next_treatment_centre",
+    ]
+
+    for i in range(0, len(pairs), chunk_size):
+        references = (
+            values(
+                column("pid", String),
+                column("reference_date", DateTime),
+                name="treatment_references",
+            )
+            .data(pairs[i : i + chunk_size])
+            .alias("treatment_references")
+        )
+        query = (
+            select(
+                references.c.pid,
+                references.c.reference_date,
+                Treatment.admitreasoncode.label("next_treatment_code"),
+                ModalityCodes.registry_code_type.label("next_treatment"),
+                Treatment.healthcarefacilitycode.label("next_treatment_centre"),
+            )
+            .select_from(references)
+            .join(
+                Treatment,
+                and_(
+                    Treatment.pid == references.c.pid,
+                    Treatment.fromtime > references.c.reference_date,
+                ),
+            )
+            .join(
+                ModalityCodes,
+                ModalityCodes.registry_code == Treatment.admitreasoncode,
+            )
+            .where(ModalityCodes.registry_code_type.in_(["HD", "PD", "TX"]))
+            .ext(distinct_on(references.c.pid, references.c.reference_date))
+            .order_by(
+                references.c.pid,
+                references.c.reference_date,
+                Treatment.fromtime,
+                Treatment.id,
+            )
+        )
+        results.extend(session.execute(query).all())
+
+    return pd.DataFrame(results, columns=columns)
 
 
 def query_vascular_access(
