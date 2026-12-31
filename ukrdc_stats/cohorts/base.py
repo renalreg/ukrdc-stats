@@ -330,6 +330,9 @@ def _reassign_transplants(singular_cohort: pd.DataFrame) -> pd.DataFrame:
     Todo:
         1) How to handle unsuccessful transplants?
         2) How to handle patients with no ckd centre?
+        3) do we need to improve the logic with conditions like time since
+        transplant proceedure (i.e we only reassign if patient had transplant
+        with 90 days to exclude patients whose treatment is being tranfered between centres)
 
     Args:
         singular_cohort (pd.DataFrame): Singular cohort dataframe
@@ -341,11 +344,17 @@ def _reassign_transplants(singular_cohort: pd.DataFrame) -> pd.DataFrame:
     # how do we handle things like 999?
     transfer_in_mask = (
         (singular_cohort.dialtplt == "TX")
+        & (singular_cohort.admitreasoncode != "120")
         & (singular_cohort.admissionsourcecode != singular_cohort.centre_code)
         & (singular_cohort.admissionsourcecode != "999")
         & (singular_cohort.admissionsourcecode != "ABROAD")
+        & ((singular_cohort.totime - singular_cohort.fromtime) < dt.timedelta(days=30))
         & ~singular_cohort.admissionsourcecode.isna()
     )
+
+    # DEBUG
+    # debug_mask_old = singular_cohort[transfer_in_mask]
+    # debug_mask_new = singular_cohort[transfer_in_mask & (singular_cohort.admitreasoncode != "120")]
 
     singular_cohort.loc[transfer_in_mask, "centre_code"] = singular_cohort.loc[
         transfer_in_mask, "admissionsourcecode"

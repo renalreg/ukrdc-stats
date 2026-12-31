@@ -18,9 +18,9 @@ from ukrdc_stats.labellers.base import nhs_number
 from ukrdc_stats.utils.database import get_sessionmaker
 
 LIVE_FACILITIES = [
-    "RQR13",  
-    "RAE05",  
-    "RCB55", 
+    "RQR13",
+    "RAE05",
+    "RCB55",
     "RF201",
 ]
 
