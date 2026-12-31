@@ -36,8 +36,8 @@ TODO: create a unique id to attach to report runs and output all the input param
   the incident cohort collapsing to 40 patients nationally (99RQR13: 32,
   RQR13: 8, every other centre 0). E.g. RQR13 2024 Q3 incident HD went 23 -> 1.
 - Root cause: the dogpile query cache. Re-running `check_rows_against_previous.py`
-  with `caching=False` returns correct incident numbers. 
-  
+  with `caching=False` returns correct incident numbers.
+
 - ai slop explaination: The cache key falls back to uncompiled statement text (with placeholder binds) when `literal_binds` compilation fails, so cached rows from one centre/quarter are served to all
   others and then dropped by the `centre_code` filter inside `krt_incident`.
 
